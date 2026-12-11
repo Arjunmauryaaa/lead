@@ -33,6 +33,7 @@ def _bg(coro) -> None:
 def lead_out(l: Lead, full: bool = False) -> dict:
     d = {
         "id": l.id, "name": l.name, "category": l.category, "city": l.city, "country": l.country,
+        "lat": l.lat, "lon": l.lon,
         "address": l.address, "website": l.website, "has_website": l.has_website, "emails": l.emails or [],
         "phones": l.phones or [], "socials": l.socials or {}, "rating": l.rating, "reviews": l.reviews,
         "source": l.source, "pitch_type": l.pitch_type, "pitch_summary": l.pitch_summary, "score": l.score,

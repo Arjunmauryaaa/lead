@@ -547,6 +547,8 @@
   async function Autopilot(view) {
     let ap = await api("/api/autopilot");
     const cfg = { categories: new Set(ap.categories), regions: new Set(ap.regions), sources: new Set(ap.sources) };
+    let worldData = null, worldPromise = null, globeFrame = 0, globeGeneration = 0;
+    const globeEvents = [], seenLeadIds = new Set();
     const byGroup = {};
     META.categories.forEach((c) => (byGroup[c.group] = byGroup[c.group] || []).push(c));
     const cityCount = (r) => META.cities.filter((c) => c.region === r).length;
@@ -556,6 +558,7 @@
         <div><div class="eyebrow">Autopilot</div><h1>24/7 lead extraction</h1><p>Sweeps every selected category across every selected city, day and night, and keeps going after restarts.</p></div>
       </div>
       <div class="card ap-hero" id="aphero"></div>
+      <div class="card mt ap-live" id="aplive"></div>
       <div class="grid g-main mt">
         <div class="card">
           <div class="card-head"><div><h2 class="sec">What to extract</h2><span class="sub">Business categories</span></div><div class="row"><button class="btn btn-sm" id="catall">All</button><button class="btn btn-sm" id="catnone">None</button></div></div>
@@ -615,14 +618,135 @@
     } });
     $("#save").onclick = async () => { try { ap = await saveCfg(); drawHero(); toast("Autopilot settings saved"); } catch (e) { toast(e.message, true); } };
 
+    const normCountry = (s) => String(s || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z]/g, "").replace(/^the/, "");
+    const pointInRing = (x, y, ring) => {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-10) + xi) inside = !inside;
+      }
+      return inside;
+    };
+    const loadWorld = async () => {
+      if (worldData) return worldData;
+      if (worldPromise) return worldPromise;
+      // Natural Earth country polygons are served from this app; the globe has no map-service dependency.
+      worldPromise = api("/static/world-countries.geojson").then((geo) => {
+        const points = [], centers = {}, occupied = new Set();
+        for (const feature of geo.features) {
+        const geom = feature.geometry;
+        const polygons = geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : [];
+        let sx = 0, sy = 0, sn = 0;
+        const name = feature.properties.admin || feature.properties.name;
+        for (const polygon of polygons) {
+          const outer = polygon[0];
+          if (!outer?.length) continue;
+          let minX = 180, maxX = -180, minY = 90, maxY = -90;
+          for (const p of outer) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); sx += p[0]; sy += p[1]; sn++; }
+          for (let lat = Math.ceil(Math.max(-78, minY) / 2.7) * 2.7; lat <= Math.min(82, maxY); lat += 2.7) {
+            for (let lon = Math.ceil(minX / 2.7) * 2.7; lon <= maxX; lon += 2.7) {
+              if (!pointInRing(lon, lat, outer) || polygon.slice(1).some((hole) => pointInRing(lon, lat, hole))) continue;
+              const key = `${lon.toFixed(1)},${lat.toFixed(1)}`;
+              if (!occupied.has(key)) { occupied.add(key); points.push([lon, lat]); }
+            }
+          }
+        }
+          if (sn) centers[normCountry(name)] = [sx / sn, sy / sn];
+        }
+        const aliases = { usa: "unitedstatesofamerica", us: "unitedstatesofamerica", unitedstates: "unitedstatesofamerica", uk: "unitedkingdom", uae: "unitedarabemirates", russia: "russianfederation", southkorea: "republicofkorea", northkorea: "democraticpeoplesrepublicofkorea" };
+        Object.entries(aliases).forEach(([alias, canonical]) => { if (centers[canonical]) centers[alias] = centers[canonical]; });
+        worldData = { points, centers };
+        return worldData;
+      });
+      return worldPromise;
+    };
+    const drawLeadGlobe = () => {
+      cancelAnimationFrame(globeFrame);
+      const generation = ++globeGeneration;
+      const canvas = $("#lead-globe");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const bounds = canvas.getBoundingClientRect();
+      const size = Math.max(240, Math.floor(Math.min(bounds.width || 320, 340)));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = size * dpr; canvas.height = size * dpr;
+      canvas.style.height = `${size}px`;
+      const radius = size * .435, cx = size / 2, cy = size / 2;
+      loadWorld().then(({ points, centers }) => {
+        if (!canvas.isConnected || generation !== globeGeneration) return;
+        if ($("#globe-empty")) $("#globe-empty").hidden = globeEvents.length > 0;
+        const project = (lon, lat, spin) => {
+          const phi = lat * Math.PI / 180, lam = (lon * Math.PI / 180) - spin;
+          const depth = Math.cos(phi) * Math.cos(lam);
+          return { x: cx + radius * Math.cos(phi) * Math.sin(lam), y: cy - radius * Math.sin(phi), depth };
+        };
+        const frame = (now) => {
+          if (!canvas.isConnected) return;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
+          const spin = -.22 + now * .000018;
+          ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.shadowColor = "rgba(62,178,220,.28)"; ctx.shadowBlur = 24;
+          const sphere = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+          sphere.addColorStop(0, "#f8ffff"); sphere.addColorStop(.6, "#e9fbff"); sphere.addColorStop(1, "#d5f0fb");
+          ctx.fillStyle = sphere; ctx.fill(); ctx.shadowBlur = 0; ctx.clip();
+          const line = (coords, color, width) => {
+            ctx.beginPath(); let pen = false;
+            coords.forEach(([lon, lat]) => { const p = project(lon, lat, spin); if (p.depth > 0) { if (!pen) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); pen = true; } else pen = false; });
+            ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+          };
+          for (let lat = -60; lat <= 60; lat += 30) { const coords = []; for (let lon = -180; lon <= 180; lon += 3) coords.push([lon, lat]); line(coords, "rgba(47,157,184,.12)", .6); }
+          for (let lon = -180; lon < 180; lon += 30) { const coords = []; for (let lat = -88; lat <= 88; lat += 3) coords.push([lon, lat]); line(coords, "rgba(47,157,184,.11)", .6); }
+          ctx.fillStyle = "rgba(35,164,175,.8)";
+          for (const [lon, lat] of points) { const p = project(lon, lat, spin); if (p.depth > 0) { ctx.globalAlpha = .48 + p.depth * .42; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(.65, size / 440), 0, Math.PI * 2); ctx.fill(); } }
+          ctx.globalAlpha = 1;
+          const markers = globeEvents.slice(0, 18).map((event) => {
+            let lon = event.lon == null ? NaN : Number(event.lon), lat = event.lat == null ? NaN : Number(event.lat);
+            if (!Number.isFinite(lon) || !Number.isFinite(lat)) [lon, lat] = centers[normCountry(event.country)] || [NaN, NaN];
+            return { ...event, lon, lat, p: project(lon, lat, spin) };
+          }).filter((e) => Number.isFinite(e.lon) && e.p.depth > 0);
+          markers.slice(1).forEach((m, i) => {
+            const a = markers[i].p; if (!a || a.depth <= 0) return;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo((a.x + m.p.x) / 2, Math.min(a.y, m.p.y) - size * .16, m.p.x, m.p.y);
+            ctx.strokeStyle = "rgba(38,194,181,.34)"; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.stroke(); ctx.setLineDash([]);
+          });
+          markers.forEach((m) => {
+            const age = Date.now() - m.seenAt;
+            const hop = Math.abs(Math.sin(age / 220 * Math.PI)) * 23 * Math.exp(-age / 700);
+            const pulse = age < 8000 ? (age % 1500) / 1500 : .5;
+            const y = m.p.y - hop;
+            ctx.globalAlpha = Math.max(.22, 1 - age / 90000);
+            ctx.beginPath(); ctx.arc(m.p.x, m.p.y, 4 + pulse * 10, 0, Math.PI * 2); ctx.fillStyle = "rgba(52,210,177,.14)"; ctx.fill();
+            if (hop > .5) { ctx.beginPath(); ctx.moveTo(m.p.x, m.p.y - 3); ctx.lineTo(m.p.x, y + 3); ctx.strokeStyle = "rgba(30,181,154,.58)"; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
+            ctx.beginPath(); ctx.arc(m.p.x, y, 4.2, 0, Math.PI * 2); ctx.fillStyle = "#20b99a"; ctx.shadowColor = "rgba(32,185,154,.55)"; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+            ctx.beginPath(); ctx.arc(m.p.x, y, 1.5, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
+            if (age < 2100 && m === markers[0]) {
+              const tag = `+1 · ${m.country || "Lead found"}`;
+              ctx.font = "600 10px system-ui, sans-serif";
+              const w = ctx.measureText(tag).width + 14, x = Math.max(5, Math.min(size - w - 5, m.p.x - w / 2));
+              ctx.fillStyle = "rgba(255,255,255,.96)"; ctx.strokeStyle = "rgba(40,156,150,.3)"; ctx.lineWidth = 1;
+              ctx.beginPath(); ctx.roundRect(x, y - 27, w, 18, 9); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = "#147b70"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(tag, x + w / 2, y - 18);
+              ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+            }
+          });
+          ctx.globalAlpha = 1; ctx.restore();
+          ctx.beginPath(); ctx.arc(cx, cy, radius + 1, 0, Math.PI * 2); ctx.strokeStyle = "rgba(78,177,202,.35)"; ctx.lineWidth = 1; ctx.stroke();
+          globeFrame = requestAnimationFrame(frame);
+        };
+        globeFrame = requestAnimationFrame(frame);
+      }).catch(() => { const empty = $("#globe-empty"); if (empty) empty.textContent = "World map could not load."; });
+    };
+
     const drawHero = () => {
       const c = ap.current, last = ap.last;
       const pos = ap.plan_size ? (ap.cursor % ap.plan_size) : 0;
+      const liveLocation = c?.location || "";
+      const liveCity = META.cities.find((x) => `${x.city}, ${x.country}` === liveLocation);
+      const liveRegion = liveCity?.region || liveLocation.split(",").slice(-1)[0]?.trim();
       $("#aphero").innerHTML = `
         <div class="ap-left ${ap.running ? "" : "off"}">
-          <div class="radar"><div class="sweep"></div></div>
           <div class="ap-state">${ap.running ? '<span class="pulse" style="margin:0"></span> Running 24/7' : "● Stopped"}</div>
-          <h2>${ap.running ? "Extracting leads around the world" : "Autopilot is off"}</h2>
+          <h2>${ap.running ? "Finding shops around the world" : "Autopilot is off"}</h2>
           <p>${ap.running ? `Running since ${esc(ap.started_at ? new Date(ap.started_at + "Z").toLocaleString() : "—")}` : "Pick categories and regions, then press Start. It keeps running day and night."}</p>
           <div class="ap-target">
             <small>${c ? "Now scanning" : last ? "Last target" : "Next target"}</small>
@@ -637,6 +761,11 @@
           </div>
           ${ap.last_error ? `<p style="color:#FF9B8A;margin-top:12px;font-size:12.5px">${esc(ap.last_error)}</p>` : ""}
         </div>
+        <div class="ap-globe-panel">
+          <div class="globe-head"><div><b>Live lead activity</b><span>${ap.running ? `Scanning ${esc(liveRegion || "worldwide")}` : "Latest lead locations"}</span></div><span class="globe-live-pill"><i></i>${ap.running ? "LIVE" : "RECENT"}</span></div>
+          <div class="globe-stage"><canvas id="lead-globe" aria-label="Dotted globe showing lead locations"></canvas><div class="globe-empty" id="globe-empty">Waiting for the first lead…</div></div>
+          <div class="globe-feed" id="globe-feed"></div>
+        </div>
         <div class="ap-right">
           <div class="ap-stat"><b>${fmt(ap.new)}</b><span>New leads extracted</span></div>
           <div class="ap-stat"><b>${fmt(ap.found)}</b><span>Businesses scanned</span></div>
@@ -646,6 +775,7 @@
           <div class="ap-stat"><b>${esc(ap.sources.join(" + "))}</b><span>Sources</span></div>
         </div>`;
       hydrateIcons($("#aphero"));
+      drawLeadGlobe();
       const st = $("#apstart"), sp = $("#apstop");
       if (st) st.onclick = async () => { try { await saveCfg(); ap = await api("/api/autopilot/start", { method: "POST" }); drawHero(); refreshSide(); toast("Autopilot started"); } catch (e) { toast(e.message, true); } };
       if (sp) sp.onclick = async () => { ap = await api("/api/autopilot/stop", { method: "POST" }); drawHero(); refreshSide(); toast("Autopilot stopped"); };
@@ -655,6 +785,24 @@
 
     const loadJobs = async () => {
       const jobs = await api("/api/jobs?kind=autopilot&limit=25");
+      const live = $("#aplive");
+      const latest = ap.current?.job_id || jobs[0]?.id;
+      if (live) {
+        let job = null;
+        if (latest) { try { job = await api(`/api/jobs/${latest}`); } catch {} }
+        const items = job?.leads || [];
+        items.slice().sort((a, b) => Number(b.id) - Number(a.id)).forEach((lead) => {
+          if (seenLeadIds.has(lead.id)) return;
+          seenLeadIds.add(lead.id);
+          globeEvents.unshift({ id: lead.id, name: lead.name, city: lead.city, country: lead.country, lat: lead.lat, lon: lead.lon, seenAt: Date.now() });
+        });
+        globeEvents.splice(18);
+        const feed = $("#globe-feed");
+        if (feed) feed.innerHTML = globeEvents.slice(0, 3).map((e) => `<div class="globe-event"><i></i><span><b>${esc(e.name)}</b><small>${esc([e.city, e.country].filter(Boolean).join(", ") || "Location unavailable")}</small></span><em>FOUND</em></div>`).join("") || `<div class="globe-feed-empty">${ap.running ? "Waiting for a business match…" : "Start Autopilot to see lead locations here."}</div>`;
+        drawLeadGlobe();
+        live.innerHTML = `<div class="card-head"><div><h2 class="sec">${ap.current ? "Live discoveries" : "Latest discoveries"}</h2><span class="sub">${job ? `${esc(job.query)} in ${esc(job.location)} · ${fmt(job.new)} added to your lead list` : "Businesses found by Autopilot appear here and are saved to your lead list."}</span></div>${job ? `<a class="btn btn-sm btn-primary" href="#/leads?job_id=${job.id}&sort=score">Open all ${fmt(job.leads.length)} leads</a>` : ""}</div>${items.length ? `<div class="table-wrap"><table class="t" id="aplivetable"><thead><tr><th>Business</th><th>Location</th><th>Contact</th><th>Pitch</th><th>Score</th><th>Added</th></tr></thead><tbody>${items.slice(0, 6).map((l) => `<tr data-lead="${l.id}"><td class="biz"><b>${esc(l.name)}</b><span>${esc(l.category || "Business")}</span></td><td>${esc([l.city,l.country].filter(Boolean).join(", ") || job.location)}</td><td>${l.emails?.length ? esc(l.emails[0]) : l.phones?.length ? esc(l.phones[0]) : '<span class="muted">No contact found</span>'}</td><td>${pitchBadge(l.pitch_type)}</td><td>${scoreRing(l.score)}</td><td><span class="badge b-green">In lead list</span></td></tr>`).join("")}</tbody></table></div>` : `<div class="ap-empty">${ap.running ? '<span class="spinner"></span><span>Scanning for businesses. New matches will appear here as they are saved.</span>' : '<span>No discovered shops yet. Start Autopilot to fill this list.</span>'}</div>`}`;
+        $$('tr[data-lead]', live).forEach((tr) => tr.onclick = () => openLead(tr.dataset.lead));
+      }
       $("#apjobs").innerHTML = jobs.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Category</th><th>Location</th><th>Status</th><th>Found</th><th>New</th><th>Websites crawled</th><th>When</th></tr></thead><tbody>${jobs.map((j) => `<tr data-job="${j.id}"><td><b>${esc(j.query)}</b></td><td>${esc(j.location)}</td><td>${jobBadge(j.status)}</td><td class="num">${fmt(j.found)}</td><td class="num">${fmt(j.new)}</td><td class="num">${fmt(j.enriched)}</td><td class="muted">${ago(j.created_at)}</td></tr>`).join("")}</tbody></table></div>`
         : '<div class="empty"><p>No autopilot runs yet.</p></div>';
       $$("tr[data-job]", $("#apjobs")).forEach((tr) => tr.onclick = () => { location.hash = `#/leads?job_id=${tr.dataset.job}&sort=score`; });
