@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LeadAtlas — Global Lead Intelligence</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B6E63'/%3E%3Ccircle cx='16' cy='14' r='6' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3Cpath d='M16 20v6' stroke='%23FF7A45' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="side">
+      <a class="brand" href="#/overview">
+        <span class="brand-mark">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8.5 14h15M16 6.5c2.6 2.4 3.6 5 3.6 7.5s-1 5.1-3.6 7.5c-2.6-2.4-3.6-5-3.6-7.5s1-5.1 3.6-7.5z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 22v5" stroke="#FF7A45" stroke-width="3" stroke-linecap="round"/></svg>
+        </span>
+        <span><b>LeadAtlas</b><small>Global lead intelligence</small></span>
+      </a>
+      <nav class="nav" id="nav">
+        <a href="#/overview" data-route="overview"><i data-icon="grid"></i>Overview</a>
+        <a href="#/search" data-route="search"><i data-icon="search"></i>Find leads</a>
+        <a href="#/leads" data-route="leads"><i data-icon="vault"></i>Lead vault <em id="nav-count"></em></a>
+        <a href="#/autopilot" data-route="autopilot"><i data-icon="bolt"></i>Autopilot <span class="pulse" id="nav-pulse" hidden></span></a>
+        <a href="#/settings" data-route="settings"><i data-icon="gear"></i>Sources &amp; settings</a>
+      </nav>
+      <div class="side-foot" id="side-foot"></div>
+    </aside>
+    <main class="main">
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+  <div id="drawer-root"></div>
+  <div id="toasts" class="toasts"></div>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
