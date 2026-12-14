@@ -3,3 +3,6 @@
 *.db-*
 __pycache__/
 .venv/
+backups/
+market_ids/
+*.log

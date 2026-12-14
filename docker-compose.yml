@@ -1,0 +1,25 @@
+# 24/7 on any small Linux server (1 vCPU / 1-2 GB RAM is plenty).
+#   1. Point a domain (e.g. sites.yourdomain.com) at the server's IP (DNS "A" record).
+#   2. Copy this folder + your .env to the server, set DOMAIN below or in .env.
+#   3. docker compose up -d        → HTTPS certificate is issued automatically by Caddy.
+services:
+  app:
+    build: .
+    restart: always
+    env_file: .env
+    environment:
+      - DATABASE_URL=sqlite:////data/leadatlas.db
+    volumes:
+      - ./data:/data
+  caddy:
+    image: caddy:2
+    restart: always
+    ports: ["80:80", "443:443"]
+    environment:
+      - DOMAIN=${DOMAIN:?set DOMAIN=sites.yourdomain.com in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [app]
+volumes:
+  caddy_data:

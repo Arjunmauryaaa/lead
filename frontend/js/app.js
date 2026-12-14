@@ -44,6 +44,17 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
     trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/>',
+    building: '<path d="M4 20.5h16M6 20.5V5.5l7-2v17M13 8.5h5v12M9 8h1M9 11.5h1M9 15h1M15.5 12h.5M15.5 15.5h.5"/>',
+    org: '<rect x="9" y="3" width="6" height="5" rx="1.5"/><rect x="3" y="16" width="6" height="5" rx="1.5"/><rect x="15" y="16" width="6" height="5" rx="1.5"/><path d="M12 8v4M6 16v-2h12v2"/>',
+    inbox: '<path d="M3.5 13.5l2.6-8h11.8l2.6 8v5a1.5 1.5 0 01-1.5 1.5h-14a1.5 1.5 0 01-1.5-1.5z"/><path d="M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0012 3z"/>',
+    board: '<rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="15.5" y="4" width="5" height="13" rx="1.5"/>',
+    coin: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2.1 2.8.9 2.8 2.1-1.2 2-2.8 2c-1.3 0-2.4-.6-2.9-1.5M12 6v1.8M12 16.2V18"/>',
+    pen: '<path d="M4 20l4.2-1 10.6-10.6a2.1 2.1 0 00-3-3L5.2 16 4 20z"/><path d="M14 7l3 3"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    plug: '<path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 01-11 0zM12 17v4"/>',
+    chat: '<path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 10h8M8 13h5"/>',
+    whatsapp: '<path d="M4 20l1.3-4A8.2 8.2 0 1112 20.2a8.2 8.2 0 01-4.1-1.1z"/><path d="M9 8.5c0 3.4 3 6.5 6.5 6.5l1-1.6-2-1-1 .8a4.6 4.6 0 01-2.7-2.7l.8-1-1-2z"/>',
   };
   const icon = (n) => `<i data-icon="${n}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg></i>`;
   const hydrateIcons = (root = document) => $$("i[data-icon]:empty", root).forEach((el) => { el.outerHTML = icon(el.dataset.icon); });
@@ -58,6 +69,15 @@
   };
   const STATUS_STYLE = { new: "b-gray", contacted: "b-blue", replied: "b-violet", meeting: "b-amber", won: "b-green", lost: "b-red" };
   const pitchBadge = (t) => (t ? `<span class="badge ${PITCH_STYLE[t] || "b-gray"}">${esc(t)}</span>` : '<span class="none">—</span>');
+  const WA = {
+    confirmed: ["b-green", "WhatsApp ✓", "Business links WhatsApp itself, or a live check confirmed it"],
+    likely: ["b-teal", "WhatsApp likely", "Has a mobile number — WhatsApp works on most mobiles"],
+    unknown: ["b-amber", "WhatsApp ?", "Number type can't be told apart (US/Canada style) — verify before messaging"],
+    unlikely: ["b-gray", "No WhatsApp", "Only landline / toll-free numbers — call or email instead"],
+    none: ["b-gray", "No phone", "No phone number found"],
+  };
+  const waBadge = (st) => { const w = WA[st] || WA.none; return `<span class="badge ${w[0]}" title="${esc(w[2])}">${w[1]}</span>`; };
+  const PHONE_TYPE = { mobile: "Mobile", landline: "Landline", mobile_or_landline: "Mobile or landline", toll_free: "Toll-free", voip: "VoIP", personal: "Personal", premium: "Premium", shared_cost: "Shared cost", uan: "UAN", invalid: "Invalid", unknown: "Unknown" };
   const statusBadge = (s) => `<span class="badge dotc ${STATUS_STYLE[s] || "b-gray"}">${esc(s)}</span>`;
   const scoreRing = (v, lg) => `<div class="score ${lg ? "lg" : ""} ${v >= 70 ? "hot" : v >= 45 ? "warm" : ""}" style="--p:${Number(v) || 0}">${Number(v) || 0}</div>`;
 
@@ -105,6 +125,8 @@
   }
 
   const ROUTES = { overview: Overview, search: Search, leads: Leads, autopilot: Autopilot, settings: Settings };
+  // AI Company views live in company.js and plug in here.
+  if (window.LA_EXT) Object.assign(ROUTES, window.LA_EXT({ $, $$, esc, fmt, ago, icon, hydrateIcons, api, toast, copyBtn, every, openLead, waBadge, pitchBadge, scoreRing }));
 
   async function render() {
     clearTimers();
@@ -141,7 +163,7 @@
         <td>${l.has_website ? `<a href="${esc(safeUrl(l.website))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(host(l.website))}</a>` : '<span class="badge b-coral">No website</span>'}</td>
         <td><div class="contact">
           ${l.emails.length ? `<span>${icon("mail")}${esc(l.emails[0])}</span>` : ""}
-          ${l.phones.length ? `<span>${icon("phone")}${esc(l.phones[0])}</span>` : ""}
+          ${l.wa_number ? `<span>${icon("phone")}${esc(l.wa_number)} ${waBadge(l.wa_status)}</span>` : l.phones.length ? `<span>${icon("phone")}${esc(l.phones[0])} ${waBadge(l.wa_status)}</span>` : ""}
           ${!l.emails.length && !l.phones.length ? '<span class="none">No direct contact</span>' : ""}
         </div></td>
         <td>${pitchBadge(l.pitch_type)}</td>
@@ -214,7 +236,8 @@
             <dl class="kv">
               <dt>Website</dt><dd>${l.website ? `<span class="copyline"><a href="${esc(safeUrl(l.website))}" target="_blank" rel="noopener"><span>${esc(l.website)}</span></a>${copyBtn(l.website)}</span>` : '<span class="badge b-coral" style="align-self:flex-start">No website — pitch a website build</span>'}</dd>
               <dt>Email</dt><dd>${l.emails.length ? l.emails.map((e) => `<span class="copyline"><a href="mailto:${esc(e)}"><span>${esc(e)}</span></a>${copyBtn(e)}</span>`).join("") : '<span class="muted">Not found</span>'}</dd>
-              <dt>Phone</dt><dd>${l.phones.length ? l.phones.map((p) => `<span class="copyline"><a href="tel:${esc(p)}"><span>${esc(p)}</span></a>${copyBtn(p)}<a class="badge b-green" target="_blank" rel="noopener" href="https://wa.me/${esc(p.replace(/[^\d]/g, ""))}">WhatsApp</a></span>`).join("") : '<span class="muted">Not found</span>'}</dd>
+              <dt>WhatsApp</dt><dd><span class="row" style="gap:8px">${waBadge(l.wa_status)}<span class="muted" style="font-size:12.5px">${esc((WA[l.wa_status] || WA.none)[2])}</span></span>${l.wa_number ? `<span class="copyline"><a class="badge b-green" target="_blank" rel="noopener" href="https://wa.me/${esc(l.wa_number.replace(/[^\d]/g, ""))}?text=${encodeURIComponent(l.pitch_opener || "")}">Open chat with ${esc(l.wa_number)}</a></span>` : ""}${META.wa_gateway && l.phones.length ? `<button class="btn btn-sm" id="wacheck" style="align-self:flex-start">${icon("refresh")} Live-check WhatsApp</button>` : ""}</dd>
+              <dt>Phone</dt><dd>${l.phones.length ? (l.phone_info && l.phone_info.length ? l.phone_info : l.phones.map((p) => ({ raw: p, e164: "", type: "unknown" }))).map((p) => `<span class="copyline"><a href="tel:${esc(p.e164 || p.raw)}"><span>${esc(p.e164 || p.raw)}</span></a>${copyBtn(p.e164 || p.raw)}<span class="badge ${p.type === "mobile" ? "b-teal" : p.type === "invalid" ? "b-red" : "b-gray"}">${esc(PHONE_TYPE[p.type] || p.type)}</span>${p.wa_registered === true ? '<span class="badge b-green">On WhatsApp ✓</span>' : p.wa_registered === false ? '<span class="badge b-red">Not on WhatsApp</span>' : ""}</span>`).join("") : '<span class="muted">Not found</span>'}</dd>
               <dt>Social</dt><dd>${socials.length ? `<div class="chips">${socials.map(([k, v]) => `<a class="badge b-blue" href="${esc(safeUrl(v))}" target="_blank" rel="noopener">${esc(k)}</a>`).join("")}</div>` : '<span class="muted">None found</span>'}</dd>
               <dt>Location</dt><dd><span>${esc(loc || "—")}</span><a href="${esc(mapsUrl)}" target="_blank" rel="noopener">${icon("map")} Open in Maps</a></dd>
               ${l.rating ? `<dt>Rating</dt><dd>${esc(l.rating)}★ (${fmt(l.reviews)} reviews)</dd>` : ""}
@@ -273,6 +296,7 @@
       const ai = $("[data-ai]", d); if (ai) ai.onclick = () => busy(ai, () => api(`/api/leads/${id}/ai-pitch`, { method: "POST" }));
       const rs = $("[data-reset]", d); if (rs) rs.onclick = () => busy(rs, () => api(`/api/leads/${id}/reset-pitch`, { method: "POST" }));
       const rc = $("[data-recheck]", d); if (rc) rc.onclick = () => busy(rc, () => api(`/api/leads/${id}/recheck`, { method: "POST" }));
+      const wc = $("#wacheck", d); if (wc) wc.onclick = () => busy(wc, () => api(`/api/leads/${id}/whatsapp-check`, { method: "POST" }));
     };
     draw();
   }
@@ -450,7 +474,7 @@
     const f = {
       q: params.get("q") || "", pitch_type: params.get("pitch_type") || "", country: params.get("country") || "",
       status: params.get("status") || "", has_website: params.get("has_website") || "", has_email: params.get("has_email") || "",
-      has_phone: params.get("has_phone") || "", sort: params.get("sort") || "newest", job_id: params.get("job_id") || "",
+      has_phone: params.get("has_phone") || "", whatsapp: params.get("whatsapp") || "", sort: params.get("sort") || "newest", job_id: params.get("job_id") || "",
       starred: params.get("starred") || "", page: 1,
     };
     const selected = new Set();
@@ -471,6 +495,7 @@
         </div>
         <div class="filters" style="padding-top:10px">
           ${seg("has_website", "Website")} ${seg("has_email", "Email")} ${seg("has_phone", "Phone")}
+          <div class="seg-ctl" data-seg="whatsapp"><span class="lbl">WhatsApp</span>${[["", "Any"], ["yes", "On WhatsApp"], ["confirmed", "Confirmed"], ["unknown", "Unverified"], ["no", "Without WhatsApp"]].map(([v, t]) => `<button type="button" data-v="${v}" class="${f.whatsapp === v ? "on" : ""}" title="${esc({ yes: "Confirmed + mobile numbers", confirmed: WA.confirmed[2], unknown: WA.unknown[2], no: "Landline-only or no phone" }[v] || "")}">${t}</button>`).join("")}</div>
           <div class="seg-ctl" data-seg="starred"><span class="lbl">Starred</span><button type="button" data-v="" class="${!f.starred ? "on" : ""}">All</button><button type="button" data-v="true" class="${f.starred ? "on" : ""}">★ Only</button></div>
           ${f.job_id ? `<span class="badge b-teal">From search #${esc(f.job_id)} <a href="#/leads" style="margin-left:4px">✕</a></span>` : ""}
           <span class="sub" id="total" style="margin-left:auto"></span>
@@ -511,7 +536,7 @@
       $("#bulk").innerHTML = selected.size ? `<div class="bulkbar"><b>${selected.size} selected</b>
         <select class="select" id="bstatus"><option value="">Set status…</option>${META.statuses.map((s) => `<option>${s}</option>`).join("")}</select>
         <button class="btn btn-sm btn-dark" id="bstar">★ Star</button>
-        <button class="btn btn-sm btn-dark" id="bdel" style="color:#FF9B8A">Delete</button>
+        <button class="btn btn-sm btn-dark" id="bdel" style="color:#D6453D">Delete</button>
         <button class="btn btn-sm btn-ghost" id="bclear" style="color:#fff;margin-left:auto">Clear</button></div>` : "";
       if (!selected.size) return;
       const bulk = async (action, value) => { await api("/api/leads/bulk", { method: "POST", body: { ids: [...selected], action, value } }); selected.clear(); toast("Updated"); load(); };
@@ -685,18 +710,18 @@
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
           const spin = -.22 + now * .000018;
           ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-          ctx.shadowColor = "rgba(62,178,220,.28)"; ctx.shadowBlur = 24;
+          ctx.shadowColor = "rgba(200,245,96,.22)"; ctx.shadowBlur = 30;
           const sphere = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
-          sphere.addColorStop(0, "#f8ffff"); sphere.addColorStop(.6, "#e9fbff"); sphere.addColorStop(1, "#d5f0fb");
+          sphere.addColorStop(0, "#1a2030"); sphere.addColorStop(.6, "#10141e"); sphere.addColorStop(1, "#090b11");
           ctx.fillStyle = sphere; ctx.fill(); ctx.shadowBlur = 0; ctx.clip();
           const line = (coords, color, width) => {
             ctx.beginPath(); let pen = false;
             coords.forEach(([lon, lat]) => { const p = project(lon, lat, spin); if (p.depth > 0) { if (!pen) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); pen = true; } else pen = false; });
             ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
           };
-          for (let lat = -60; lat <= 60; lat += 30) { const coords = []; for (let lon = -180; lon <= 180; lon += 3) coords.push([lon, lat]); line(coords, "rgba(47,157,184,.12)", .6); }
-          for (let lon = -180; lon < 180; lon += 30) { const coords = []; for (let lat = -88; lat <= 88; lat += 3) coords.push([lon, lat]); line(coords, "rgba(47,157,184,.11)", .6); }
-          ctx.fillStyle = "rgba(35,164,175,.8)";
+          for (let lat = -60; lat <= 60; lat += 30) { const coords = []; for (let lon = -180; lon <= 180; lon += 3) coords.push([lon, lat]); line(coords, "rgba(140,123,255,.14)", .6); }
+          for (let lon = -180; lon < 180; lon += 30) { const coords = []; for (let lat = -88; lat <= 88; lat += 3) coords.push([lon, lat]); line(coords, "rgba(140,123,255,.12)", .6); }
+          ctx.fillStyle = "rgba(59,224,200,.55)";
           for (const [lon, lat] of points) { const p = project(lon, lat, spin); if (p.depth > 0) { ctx.globalAlpha = .48 + p.depth * .42; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(.65, size / 440), 0, Math.PI * 2); ctx.fill(); } }
           ctx.globalAlpha = 1;
           const markers = globeEvents.slice(0, 18).map((event) => {
@@ -707,7 +732,7 @@
           markers.slice(1).forEach((m, i) => {
             const a = markers[i].p; if (!a || a.depth <= 0) return;
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo((a.x + m.p.x) / 2, Math.min(a.y, m.p.y) - size * .16, m.p.x, m.p.y);
-            ctx.strokeStyle = "rgba(38,194,181,.34)"; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.stroke(); ctx.setLineDash([]);
+            ctx.strokeStyle = "rgba(200,245,96,.4)"; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.stroke(); ctx.setLineDash([]);
           });
           markers.forEach((m) => {
             const age = Date.now() - m.seenAt;
@@ -715,26 +740,26 @@
             const pulse = age < 8000 ? (age % 1500) / 1500 : .5;
             const y = m.p.y - hop;
             ctx.globalAlpha = Math.max(.22, 1 - age / 90000);
-            ctx.beginPath(); ctx.arc(m.p.x, m.p.y, 4 + pulse * 10, 0, Math.PI * 2); ctx.fillStyle = "rgba(52,210,177,.14)"; ctx.fill();
-            if (hop > .5) { ctx.beginPath(); ctx.moveTo(m.p.x, m.p.y - 3); ctx.lineTo(m.p.x, y + 3); ctx.strokeStyle = "rgba(30,181,154,.58)"; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
-            ctx.beginPath(); ctx.arc(m.p.x, y, 4.2, 0, Math.PI * 2); ctx.fillStyle = "#20b99a"; ctx.shadowColor = "rgba(32,185,154,.55)"; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+            ctx.beginPath(); ctx.arc(m.p.x, m.p.y, 4 + pulse * 10, 0, Math.PI * 2); ctx.fillStyle = "rgba(200,245,96,.16)"; ctx.fill();
+            if (hop > .5) { ctx.beginPath(); ctx.moveTo(m.p.x, m.p.y - 3); ctx.lineTo(m.p.x, y + 3); ctx.strokeStyle = "rgba(200,245,96,.6)"; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); ctx.stroke(); ctx.setLineDash([]); }
+            ctx.beginPath(); ctx.arc(m.p.x, y, 4.2, 0, Math.PI * 2); ctx.fillStyle = "#C8F560"; ctx.shadowColor = "rgba(200,245,96,.7)"; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
             ctx.beginPath(); ctx.arc(m.p.x, y, 1.5, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
             if (age < 2100 && m === markers[0]) {
               const tag = `+1 · ${m.country || "Lead found"}`;
               ctx.font = "600 10px system-ui, sans-serif";
               const w = ctx.measureText(tag).width + 14, x = Math.max(5, Math.min(size - w - 5, m.p.x - w / 2));
-              ctx.fillStyle = "rgba(255,255,255,.96)"; ctx.strokeStyle = "rgba(40,156,150,.3)"; ctx.lineWidth = 1;
+              ctx.fillStyle = "rgba(14,16,22,.95)"; ctx.strokeStyle = "rgba(200,245,96,.4)"; ctx.lineWidth = 1;
               ctx.beginPath(); ctx.roundRect(x, y - 27, w, 18, 9); ctx.fill(); ctx.stroke();
-              ctx.fillStyle = "#147b70"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(tag, x + w / 2, y - 18);
+              ctx.fillStyle = "#C8F560"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(tag, x + w / 2, y - 18);
               ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
             }
           });
           ctx.globalAlpha = 1; ctx.restore();
-          ctx.beginPath(); ctx.arc(cx, cy, radius + 1, 0, Math.PI * 2); ctx.strokeStyle = "rgba(78,177,202,.35)"; ctx.lineWidth = 1; ctx.stroke();
+          ctx.beginPath(); ctx.arc(cx, cy, radius + 1, 0, Math.PI * 2); ctx.strokeStyle = "rgba(140,123,255,.4)"; ctx.lineWidth = 1; ctx.stroke();
           globeFrame = requestAnimationFrame(frame);
         };
         globeFrame = requestAnimationFrame(frame);
-      }).catch(() => { const empty = $("#globe-empty"); if (empty) empty.textContent = "World map could not load."; });
+      }).catch((e) => { console.warn("globe:", e); const empty = $("#globe-empty"); if (empty) empty.textContent = "World map could not load."; });
     };
 
     const drawHero = () => {
@@ -755,7 +780,7 @@
             <div style="font-size:12px;color:rgba(255,255,255,.55);margin-top:6px">Target ${fmt(pos + (c ? 1 : 0))} of ${fmt(ap.plan_size)} in cycle ${fmt(ap.cycles + 1)}</div>
           </div>
           <div class="row" style="margin-top:18px">
-            ${ap.running ? `<button class="btn btn-lg" id="apstop" style="background:#fff">${icon("stop")} Stop</button>`
+            ${ap.running ? `<button class="btn btn-lg btn-dark" id="apstop">${icon("stop")} Stop</button>`
               : `<button class="btn btn-lg btn-coral" id="apstart">${icon("play")} Start autopilot</button>`}
             <button class="btn btn-ghost" id="apreset" style="color:rgba(255,255,255,.7)">Reset counters</button>
           </div>

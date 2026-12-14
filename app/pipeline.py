@@ -12,6 +12,7 @@ from app.catalog import CATEGORIES, resolve_category
 from app.config import get_settings
 from app.db import Lead, SearchJob, SessionLocal, now
 from app.enrich import domain_of, enrich_website, normalize_url
+from app import whatsapp
 from app.pitch import build_pitch
 
 log = logging.getLogger("pipeline")
@@ -44,6 +45,7 @@ def nice_name(title: str, website: str) -> str:
 
 
 def apply_pitch(lead: Lead) -> None:
+    whatsapp.apply(lead)
     if lead.pitch_ai:
         return
     p = build_pitch(lead)

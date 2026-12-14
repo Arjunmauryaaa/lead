@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LeadAtlas — Global Lead Intelligence</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B6E63'/%3E%3Ccircle cx='16' cy='14' r='6' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3Cpath d='M16 20v6' stroke='%23FF7A45' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/css/app.css?v=dotted-world-4">
+  <link rel="stylesheet" href="/static/css/app.css?v=co-16">
+  <link rel="stylesheet" href="/static/css/company.css?v=co-16">
+  <link rel="stylesheet" href="/static/css/theme.css?v=co-16">
 </head>
 <body>
   <div class="shell">
@@ -22,6 +24,21 @@
         <a href="#/leads" data-route="leads"><i data-icon="vault"></i>Lead vault <em id="nav-count"></em></a>
         <a href="#/autopilot" data-route="autopilot"><i data-icon="bolt"></i>Autopilot <span class="pulse" id="nav-pulse" hidden></span></a>
         <a href="#/settings" data-route="settings"><i data-icon="gear"></i>Sources &amp; settings</a>
+        <div class="nav-sec">AI Company <span class="pulse" id="co-pulse" hidden></span></div>
+        <a href="#/company" data-route="company"><i data-icon="building"></i>Headquarters</a>
+        <a href="#/company-money" data-route="company-money"><i data-icon="coin"></i>Money machine <em id="co-money-alerts"></em></a>
+        <a href="#/company-market" data-route="company-market"><i data-icon="users"></i>Marketplace</a>
+        <a href="#/company-sell" data-route="company-sell"><i data-icon="globe"></i>Sell online</a>
+        <a href="#/company-floor" data-route="company-floor"><i data-icon="chat"></i>Sales floor</a>
+        <a href="#/company-org" data-route="company-org"><i data-icon="org"></i>Control room</a>
+        <a href="#/company-meetings" data-route="company-meetings"><i data-icon="users"></i>Boardroom <em id="co-meet-live"></em></a>
+        <a href="#/company-goals" data-route="company-goals"><i data-icon="target"></i>Goals &amp; plans</a>
+        <a href="#/company-inbox" data-route="company-inbox"><i data-icon="inbox"></i>Decision log <em id="co-inbox-count"></em></a>
+        <a href="#/company-ideas" data-route="company-ideas"><i data-icon="bulb"></i>Ideas lab</a>
+        <a href="#/company-tasks" data-route="company-tasks"><i data-icon="board"></i>Work board</a>
+        <a href="#/company-finance" data-route="company-finance"><i data-icon="coin"></i>Finance</a>
+        <a href="#/company-connections" data-route="company-connections"><i data-icon="plug"></i>Connections</a>
+        <a href="#/company-setup" data-route="company-setup"><i data-icon="pen"></i>Company setup</a>
       </nav>
       <div class="side-foot" id="side-foot"></div>
     </aside>
@@ -31,6 +48,7 @@
   </div>
   <div id="drawer-root"></div>
   <div id="toasts" class="toasts"></div>
-  <script src="/static/js/app.js?v=dotted-world-4"></script>
+  <script src="/static/js/company.js?v=co-16"></script>
+  <script src="/static/js/app.js?v=co-16"></script>
 </body>
 </html>

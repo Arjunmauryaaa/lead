@@ -51,6 +51,9 @@ class Lead(Base):
     emails: Mapped[list] = mapped_column(JSON, default=list)
     phones: Mapped[list] = mapped_column(JSON, default=list)
     socials: Mapped[dict] = mapped_column(JSON, default=dict)
+    wa_status: Mapped[str] = mapped_column(String(12), default="", index=True)  # confirmed|likely|unlikely|none
+    wa_number: Mapped[str] = mapped_column(String(24), default="")
+    phone_info: Mapped[dict] = mapped_column(JSON, default=dict)
     rating: Mapped[float | None] = mapped_column(Float, nullable=True)
     reviews: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
@@ -110,8 +113,41 @@ class KV(Base):
     value: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+_MIGRATIONS = {
+    "mk_workers": [("business_id", "INTEGER"), ("bio", "VARCHAR(300) DEFAULT ''")],
+    "mk_jobs": [("discount", "FLOAT DEFAULT 0"), ("package", "VARCHAR(120) DEFAULT ''"), ("slot_date", "VARCHAR(10) DEFAULT ''"),
+                ("slot", "VARCHAR(20) DEFAULT ''"), ("business_id", "INTEGER")],
+    "leads": [("wa_status", "VARCHAR(12) DEFAULT ''"), ("wa_number", "VARCHAR(24) DEFAULT ''"),
+              ("phone_info", "JSON DEFAULT '{}'")],
+    "co_ledger": [("source", "VARCHAR(20) DEFAULT 'manual'"), ("ref", "VARCHAR(160) DEFAULT ''")],
+    "co_conversations": [("variant", "VARCHAR(60) DEFAULT ''"), ("site_id", "INTEGER")],
+    "co_sites": [("pay_provider", "VARCHAR(12) DEFAULT ''"), ("pay_ref", "VARCHAR(120) DEFAULT ''"),
+                 ("pay_url", "VARCHAR(400) DEFAULT ''"), ("pay_customer", "VARCHAR(120) DEFAULT ''"),
+                 ("account_id", "INTEGER")],
+}
+
+
 def init_db() -> None:
+    import app.company.models  # noqa: F401  (register AI-company tables)
+    import app.market.models  # noqa: F401  (KaamHub marketplace tables)
     Base.metadata.create_all(engine)
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table, cols in _MIGRATIONS.items():
+            if not insp.has_table(table):
+                continue
+            have = {c["name"] for c in insp.get_columns(table)}
+            for name, ddl in cols:
+                if name not in have:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_leads_wa_status ON leads (wa_status)"))
+        # co_sites.lead_id was unique in the first version; subscribers can now build for the same business
+        idx = conn.execute(text("SELECT sql FROM sqlite_master WHERE name='ix_co_sites_lead_id'")).scalar() \
+            if settings.database_url.startswith("sqlite") else None
+        if idx and "UNIQUE" in idx.upper():
+            conn.execute(text("DROP INDEX ix_co_sites_lead_id"))
+            conn.execute(text("CREATE INDEX ix_co_sites_lead_id ON co_sites (lead_id)"))
 
 
 def kv_get(db, key: str, default: dict | None = None) -> dict:

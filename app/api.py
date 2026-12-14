@@ -14,6 +14,7 @@ from app.catalog import CATEGORIES, CITIES, GROUPS, REGIONS
 from app.config import get_settings
 from app.db import Lead, SearchJob, SessionLocal
 from app.pipeline import apply_pitch, create_job, enrich_leads, run_search
+from app import whatsapp as whatsapp_mod
 from app.pitch import PITCH_TYPES, ai_available, ai_pitch
 from app.sources import available_sources
 
@@ -36,6 +37,7 @@ def lead_out(l: Lead, full: bool = False) -> dict:
         "lat": l.lat, "lon": l.lon,
         "address": l.address, "website": l.website, "has_website": l.has_website, "emails": l.emails or [],
         "phones": l.phones or [], "socials": l.socials or {}, "rating": l.rating, "reviews": l.reviews,
+        "wa_status": l.wa_status or "none", "wa_number": l.wa_number or "",
         "source": l.source, "pitch_type": l.pitch_type, "pitch_summary": l.pitch_summary, "score": l.score,
         "status": l.status, "starred": l.starred, "enriched": l.enriched,
         "created_at": l.created_at.isoformat() + "Z" if l.created_at else None,
@@ -43,7 +45,7 @@ def lead_out(l: Lead, full: bool = False) -> dict:
     if full:
         d.update(lat=l.lat, lon=l.lon, site_audit=l.site_audit or {}, pitch_services=l.pitch_services or [],
                  pitch_points=l.pitch_points or [], pitch_opener=l.pitch_opener, pitch_ai=l.pitch_ai,
-                 notes=l.notes, source_ref=l.source_ref,
+                 notes=l.notes, source_ref=l.source_ref, phone_info=(l.phone_info or {}).get("numbers", []),
                  updated_at=l.updated_at.isoformat() + "Z" if l.updated_at else None)
     return d
 
@@ -62,6 +64,7 @@ def meta():
         "ai": ai_available(),
         "pitch_types": PITCH_TYPES,
         "statuses": STATUSES,
+        "wa_gateway": whatsapp_mod.gateway_enabled(),
         "agency_name": settings.agency_name,
     }
 
@@ -116,8 +119,12 @@ def job(job_id: int):
 # ───────────── leads ─────────────
 
 def _filtered(db, q=None, has_website=None, has_email=None, has_phone=None, pitch_type=None, country=None,
-              category=None, status=None, min_score=None, starred=None, job_id=None):
+              category=None, status=None, min_score=None, starred=None, job_id=None, whatsapp=None):
     qry = db.query(Lead)
+    if whatsapp:
+        groups = {"yes": ["confirmed", "likely"], "confirmed": ["confirmed"], "likely": ["likely"],
+                  "unknown": ["unknown"], "no": ["unlikely", "none"], "unlikely": ["unlikely"], "none": ["none"]}
+        qry = qry.filter(Lead.wa_status.in_(groups.get(whatsapp, [whatsapp])))
     if q:
         like = f"%{q.strip()}%"
         qry = qry.filter(or_(Lead.name.ilike(like), Lead.website.ilike(like), Lead.city.ilike(like),
@@ -155,11 +162,11 @@ SORTS = {"score": Lead.score.desc(), "newest": Lead.created_at.desc(), "name": L
 def leads(q: str | None = None, has_website: bool | None = None, has_email: bool | None = None,
           has_phone: bool | None = None, pitch_type: str | None = None, country: str | None = None,
           category: str | None = None, status: str | None = None, min_score: int | None = None,
-          starred: bool | None = None, job_id: int | None = None, sort: str = "newest",
+          starred: bool | None = None, job_id: int | None = None, whatsapp: str | None = None, sort: str = "newest",
           page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
     with SessionLocal() as db:
         qry = _filtered(db, q, has_website, has_email, has_phone, pitch_type, country, category, status,
-                        min_score, starred, job_id)
+                        min_score, starred, job_id, whatsapp)
         total = qry.count()
         rows = qry.order_by(SORTS.get(sort, SORTS["newest"]), Lead.id.desc()) \
                   .offset((page - 1) * page_size).limit(page_size).all()
@@ -170,19 +177,21 @@ def leads(q: str | None = None, has_website: bool | None = None, has_email: bool
 def export(q: str | None = None, has_website: bool | None = None, has_email: bool | None = None,
            has_phone: bool | None = None, pitch_type: str | None = None, country: str | None = None,
            category: str | None = None, status: str | None = None, min_score: int | None = None,
-           starred: bool | None = None, job_id: int | None = None):
+           starred: bool | None = None, job_id: int | None = None, whatsapp: str | None = None):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Name", "Category", "City", "Country", "Address", "Website", "Has website", "Email", "All emails",
-                "Phone", "All phones", "Facebook", "Instagram", "LinkedIn", "Rating", "Reviews", "Pitch",
+                "Phone", "All phones", "WhatsApp", "WhatsApp number", "Facebook", "Instagram", "LinkedIn", "Rating", "Reviews", "Pitch",
                 "Services to offer", "Pitch summary", "Opening message", "Score", "Status", "Source", "Added"])
     with SessionLocal() as db:
         for l in _filtered(db, q, has_website, has_email, has_phone, pitch_type, country, category, status,
-                           min_score, starred, job_id).order_by(Lead.score.desc()).yield_per(500):
+                           min_score, starred, job_id, whatsapp).order_by(Lead.score.desc()).yield_per(500):
             s = l.socials or {}
             w.writerow([l.name, l.category, l.city, l.country, l.address, l.website, "Yes" if l.has_website else "No",
                         (l.emails or [""])[0], "; ".join(l.emails or []), (l.phones or [""])[0],
-                        "; ".join(l.phones or []), s.get("facebook", ""), s.get("instagram", ""),
+                        "; ".join(l.phones or []), {"confirmed": "Confirmed", "likely": "Likely (mobile)",
+                        "unknown": "Unknown (verify)", "unlikely": "No (landline only)"}.get(l.wa_status, "No phone"), l.wa_number,
+                        s.get("facebook", ""), s.get("instagram", ""),
                         s.get("linkedin", ""), l.rating or "", l.reviews or "", l.pitch_type,
                         "; ".join(l.pitch_services or []), l.pitch_summary, l.pitch_opener, l.score, l.status,
                         l.source, l.created_at.strftime("%Y-%m-%d")])
@@ -257,6 +266,18 @@ async def make_ai_pitch(lead_id: int):
         return lead_out(l, full=True)
 
 
+@router.post("/leads/{lead_id}/whatsapp-check")
+async def whatsapp_check(lead_id: int):
+    if not whatsapp_mod.gateway_enabled():
+        raise HTTPException(400, "Live WhatsApp check needs WA_GATEWAY_URL (a self-hosted WAHA gateway) in .env. "
+                                 "Without it, numbers are classified by type (mobile vs landline).")
+    res = await whatsapp_mod.verify_lead(lead_id)
+    if not res:
+        raise HTTPException(404, "Lead not found")
+    with SessionLocal() as db:
+        return lead_out(db.get(Lead, lead_id), full=True)
+
+
 @router.post("/leads/{lead_id}/reset-pitch")
 def reset_pitch(lead_id: int):
     with SessionLocal() as db:
@@ -302,6 +323,7 @@ def stats():
         today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
         added_today = db.query(func.count(Lead.id)).filter(Lead.created_at >= today).scalar()
         hot = db.query(func.count(Lead.id)).filter(Lead.score >= 70).scalar()
+        wa = dict(db.query(Lead.wa_status, func.count(Lead.id)).group_by(Lead.wa_status).all())
 
         def group(col, n=8):
             return [{"label": k or "Unknown", "count": c} for k, c in
@@ -315,7 +337,8 @@ def stats():
         hot_leads = [lead_out(l) for l in db.query(Lead).order_by(Lead.score.desc(), Lead.id.desc()).limit(8)]
         return {
             "total": total, "with_email": with_email, "with_phone": with_phone, "no_website": no_site,
-            "with_website": total - no_site, "added_today": added_today, "hot": hot,
+            "with_website": total - no_site,
+            "whatsapp": {k: wa.get(k, 0) for k in whatsapp_mod.STATUSES}, "added_today": added_today, "hot": hot,
             "by_pitch": group(Lead.pitch_type, 10), "by_country": group(Lead.country, 10),
             "by_category": group(Lead.category, 10), "by_status": group(Lead.status, 10),
             "daily": daily, "hot_leads": hot_leads,

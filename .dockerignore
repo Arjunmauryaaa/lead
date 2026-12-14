@@ -1,0 +1,8 @@
+.env
+*.db
+*.db-shm
+*.db-wal
+backups/
+__pycache__/
+**/__pycache__/
+deploy/windows/

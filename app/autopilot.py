@@ -10,6 +10,14 @@ from app.catalog import CATEGORIES, CITIES
 from app.db import SessionLocal, kv_get, kv_set
 from app.pipeline import create_job, run_search
 
+
+def _emit(*a, **kw) -> None:
+    try:
+        from app.company.events import emit
+        emit(*a, **kw)
+    except Exception:  # noqa: BLE001 — the live feed must never break the lead engine
+        pass
+
 log = logging.getLogger("autopilot")
 KEY = "autopilot"
 
@@ -88,9 +96,12 @@ async def run_forever() -> None:
         job_id = create_job(label, loc, st["sources"], kind="autopilot")
         save_state(current={"category": label, "location": loc, "job_id": job_id, "index": idx + 1,
                             "total": len(plan), "started": datetime.utcnow().isoformat(timespec="seconds")})
+        _emit("growth", "step", f"Lead engine searching {label} in {loc} (target {idx + 1}/{len(plan)})", ref=f"job:{job_id}")
         try:
             res = await run_search(job_id, cat, loc, st["sources"], limit=st["per_target"])
             err = ""
+            _emit("growth", "deliver", f"Search done: {label} in {loc} — {res['found']} found, {res['new']} new",
+                  ref=f"job:{job_id}")
         except Exception as e:  # noqa: BLE001 — autopilot must keep going
             log.exception("autopilot target failed")
             res, err = {"found": 0, "new": 0}, str(e)[:300]

@@ -1,0 +1,12 @@
+# Automatic HTTPS for the dashboard, the client websites (/s/...) and the Stripe / WhatsApp webhooks.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:8100
+}
+
+# A client wants their own domain? Point its DNS (A record) at this server, then add a block like this and run
+# `docker compose restart caddy`. Their site is then served on their domain with its own certificate.
+# clientdomain.com, www.clientdomain.com {
+# 	rewrite / /s/<their-site-slug>
+# 	reverse_proxy app:8100
+# }
